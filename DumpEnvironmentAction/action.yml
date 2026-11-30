@@ -44,6 +44,14 @@ runs:
         fi
         mkdir ${DUMP_OUTPUT_DIR}
         set +e +v +x
+        echo "::group::cloud-init"
+        cloud-init --version &>${DUMP_OUTPUT_DIR}/cloud-init-version.txt || :
+        cloud-init status --long &>${DUMP_OUTPUT_DIR}/cloud-init-status.txt || :
+        stat /etc/hosts &>${DUMP_OUTPUT_DIR}/hosts-stat.txt || : 
+        cp /var/log/cloud-init.log ${DUMP_OUTPUT_DIR}/ || :
+        cp /var/log/cloud-init-output.log ${DUMP_OUTPUT_DIR}/ || :
+        cp /var/lib/cloud/data/set-hostname ${DUMP_OUTPUT_DIR}/ || :
+        echo "::endgroup::"
         echo "::group::network"
         {
         echo "*********** ip link"

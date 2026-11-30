@@ -1,0 +1,47 @@
+name: DumpEnvironment
+run-name: "DumpEnvironment"
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "Number of parallel jobs"
+        default: 10
+        type: number
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+  issues: read
+  pull-requests: read
+  statuses: read
+
+jobs:
+  Setup:
+    runs-on: ubuntu-latest
+    outputs:
+      instances:  ${{ steps.setup.outputs.instances }}
+    env:
+      COUNT: ${{ inputs.count }}
+    steps:
+      - id: setup
+        name: Setup
+        shell: bash
+        run: |
+          # Generate array for matrix
+          instances="[ $(seq -f '"%.0f"' -s , 1 ${COUNT}) ]"
+          echo "instances=${instances}"  >> ${GITHUB_OUTPUT} 
+
+  DumpEnv:
+    needs: [Setup]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        instance: ${{ fromJSON(needs.Setup.outputs.instances) }}
+    steps:
+      - name: DumpEnvironment
+        uses: asterisk/asterisk-ci-actions/DumpEnvironmentAction@main
+        with:
+          save_output: true
+          artifact_id: dumpenv-${{ matrix.instance }} 
