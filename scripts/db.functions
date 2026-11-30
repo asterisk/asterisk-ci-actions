@@ -11,12 +11,12 @@ DB_FUNCTIONS_INCLUDED=1
 	exit 1
 }
 
-HOST=127.0.0.1
-DATABASE=asterisk_test
-USER=asterisk_test
-PASSWORD=asterisk_test
-DSN=asterisk_test
-STOP_DATABASE=false
+: "${HOST:=127.0.0.1}"
+: "${DATABASE:=asterisk_test}"
+: "${USER:=asterisk_test}"
+: "${PASSWORD:=asterisk_test}"
+: "${DSN:=asterisk_test}"
+: "${STOP_DATABASE:=false}"
 
 : ${DATABASE_CDR:=cdr-${DATABASE##*-}}
 : ${DATABASE_VOICEMAIL:=voicemail-${DATABASE##*-}}
@@ -28,7 +28,7 @@ source /etc/os-release
 if $DEBIAN ; then
 	export PGSQLCONF=$(find /etc/postgresql -name postgresql.conf | sort | tail -1)
 	[ -z "${PGSQLCONF}" ] && {
-		echo "No postgresql.conf file found"
+		debug_out "No postgresql.conf file found"
 		exit 1
 	}
 	export PGDATA=$(sed -n -r -e "s/^\s*data_directory\s*=\s*[']?([^'#]+)[']?.*/\1/gp" ${PGSQLCONF})
@@ -50,16 +50,53 @@ _pg_ctl() {
 		opts+=" -c listen_addresses=127.0.0.1 -c unix_socket_directories=/run/postgresql,/tmp"
 		sed -i -r -e "s/^local\s+all\s+([^\s]+)\s+peer/local all \1 trust/g" ${PGHBA}
 		sed -i -r -e "s/^host\s+all\s+([^\s]+)\s+(127.0.0.1.32|::1.128)\s+.*/host all \1 \2 trust/g" ${PGHBA}
+		${DEBIAN} && sed -i -r -e "s@^\s*external_pid_file\s*=\s*.+@external_pid_file = '/run/postgresql/${CLUSTER}.pid'@g" "${PGSQLCONF}"
 		[ ! -d /run/postgresql ] && {
 			mkdir /run/postgresql
 			chown postgres:postgres /run/postgresql
 		}
 		[ -n "${STATS_TMP_DIR}" ] && [ ! -d "${STATS_TMP_DIR}" ] && {
-			echo "Creating ${STATS_TMP_DIR}"
+			debug_out "Creating ${STATS_TMP_DIR}"
 			mkdir -p "${STATS_TMP_DIR}"
 			chown postgres:postgres "${STATS_TMP_DIR}"
 		}
-		systemctl start postgresql@${CLUSTER} || return 1
+		debug_out "*** /var ***"
+		ls -al /var
+		ls -al /var/run
+		debug_out "***************************************************"
+		debug_out "*** /usr/lib/systemd/system/postgresql@.service ***"
+		cat /usr/lib/systemd/system/postgresql@.service
+		debug_out "***************************************************"
+		debug_out "*** /etc/postgresql/18/main/postgresql.conf ***"
+		grep -E -v "^\s*(#|$)" /etc/postgresql/18/main/postgresql.conf
+		debug_out "***************************************************"
+		systemctl status --no-pager postgresql@${CLUSTER} || :
+		debug_out "Running: systemctl start postgresql@${CLUSTER}"
+		systemctl start --no-block --verbose postgresql@${CLUSTER} || {
+			#ls -al /run/postgresql
+			systemctl status --no-pager postgresql@${CLUSTER}
+			log_error_msgs "systemctl start --no-block postgresql@${CLUSTER} timed out after 30 seconds"
+			return 1
+		}
+		_START="${SECONDS}"
+		debug_out "Waiting 30 seconds for postgres to start"
+		while ! systemctl is-active --quiet postgresql@${CLUSTER} ; do
+			if [ $(( SECONDS - _START )) -ge 30 ] ; then
+				log_error_msgs "postgres failed to start within 30 seconds"
+				ls -al /var/run/postgresql
+				ls -al /run/postgresql
+				debug_out "*** /var/log/postgresql ***"
+				ls -al /var/log/postgresql
+				cat /var/log/postgresql/*.log
+				debug_out "***************************************************"
+				return 1
+			fi
+			sleep 2s
+			#ls -al /run/postgresql || :
+			systemctl status --no-pager postgresql@${CLUSTER} || :
+			debug_out "Still waiting for postgres to start. $(( 30 - ( SECONDS - _START ))) seconds left"
+		done
+		debug_out "postgres started"
 		return 0
 	}
 	[ "$1" == "stop" ] && {
@@ -70,7 +107,7 @@ _pg_ctl() {
 		OPTS="'$opts'"
 	fi
 	
-	echo "Running pg_ctl $1 ${OPTS}"
+	debug_out "Running pg_ctl $1 ${OPTS}"
 	if $DEBIAN ; then
 		[ -d /var/run/postgresql ] && chown -R postgres:postgres /var/run/postgresql
 		sudo -u postgres \
@@ -86,7 +123,7 @@ _pg_ctl() {
 }
 
 [ ! -f ~/.pgpass ] && {
-	echo "Creating ~/.pgpass"
+	debug_out "Creating ~/.pgpass"
 	cat <<-EOF > ~/.pgpass
 	*:*:*:postgres:postgres
 	*:*:*:${USER}:${PASSWORD}

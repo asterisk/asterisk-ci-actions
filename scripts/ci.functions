@@ -13,7 +13,7 @@ PROGNAME=$(basename $(readlink -fn $0))
 : ${QUIETER:=false}
 
 if ! ${QUIETER} ; then
-	echo "====== Entering ${PROGNAME}" >&2
+	echo "====== Entering ${PROGNAME} $*" >&2
 	trap 'echo "====== Exiting ${PROGNAME} Exit code $?" >&2' EXIT
 fi
 

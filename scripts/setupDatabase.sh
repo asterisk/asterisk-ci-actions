@@ -5,16 +5,19 @@ source $SCRIPT_DIR/ci.functions
 [ $UID -ne 0 ] && { log_error_msgs "This script must be run as root!" ; exit 1 ; }
 source $SCRIPT_DIR/db.functions
 
-printvars PGSQLCONF PGDATA PG_VERSION PGHBA
+printvars PGSQLCONF PGDATA PG_VERSION PGHBA CLUSTER
 
-[ ! -f ${PGDATA}/PG_VERSION ] && {
+if [ ! -f ${PGDATA}/PG_VERSION ] ; then
 	debug_out "Initializing database in ${PGDATA}"
 	_pg_ctl initdb &>/tmp/pg_ctl_initdb.out || {
 		log_error_msgs "Unable to initialize database engine"
 		cat /tmp/pg_ctl_initdb.out
 		exit 1
 	}
-}
+else
+	debug_out "Database in ${PGDATA} already initialized"
+fi
+
 
 _pg_ctl status &>/dev/null && {
 	debug_out "Stopping running database"
@@ -26,7 +29,6 @@ _pg_ctl start || {
 	log_error_msgs "Unable to start database"
 	exit 1
 }
-ls -al /var/run/postgresql
 
 debug_out "Dropping any existing objects"
 dropdb $PGOPTS --if-exists -e ${DATABASE_CDR} &>/dev/null || :
@@ -66,9 +68,12 @@ done
 	cat /etc/odbcinst.ini
 	exit 1
 }
+debug_out "Using '${DRIVER}' ODBC driver"
 
-odbcinst -u -s -l -n ${DSN} &>/dev/null || :
-odbcinst -i -s -l -n ${DSN} -f /dev/stdin <<-EOF
+debug_out "Creating '${DSN}' connection"
+
+odbcinst -u -s -l -n "${DSN}" &>/dev/null || :
+odbcinst -i -s -l -n "${DSN}" -f /dev/stdin <<-EOF
 	[${DSN}]
 	Description        = PostgreSQL connection to 'asterisk' database
 	Driver             = ${DRIVER}
@@ -85,7 +90,7 @@ odbcinst -i -s -l -n ${DSN} -f /dev/stdin <<-EOF
 EOF
 
 debug_out "Testing ${DSN} ODBC DSN"
-echo "help;" | isql ${DSN} ${USER} ${PASSWORD} -b &>/tmp/isql_test.out || {
+echo "help;" | isql "${DSN}" "${USER}" "${PASSWORD}" -b &>/tmp/isql_test.out || {
 	log_error_msgs "ODBC DSN test failed"
 	cat /tmp/isql_test.out
 	exit 1
