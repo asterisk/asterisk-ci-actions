@@ -60,17 +60,6 @@ _pg_ctl() {
 			mkdir -p "${STATS_TMP_DIR}"
 			chown postgres:postgres "${STATS_TMP_DIR}"
 		}
-		debug_out "*** /var ***"
-		ls -al /var
-		ls -al /var/run
-		debug_out "***************************************************"
-		debug_out "*** /usr/lib/systemd/system/postgresql@.service ***"
-		cat /usr/lib/systemd/system/postgresql@.service
-		debug_out "***************************************************"
-		debug_out "*** /etc/postgresql/18/main/postgresql.conf ***"
-		grep -E -v "^\s*(#|$)" /etc/postgresql/18/main/postgresql.conf
-		debug_out "***************************************************"
-		systemctl status --no-pager postgresql@${CLUSTER} || :
 		debug_out "Running: systemctl start postgresql@${CLUSTER}"
 		systemctl start --no-block --verbose postgresql@${CLUSTER} || {
 			#ls -al /run/postgresql
@@ -83,17 +72,12 @@ _pg_ctl() {
 		while ! systemctl is-active --quiet postgresql@${CLUSTER} ; do
 			if [ $(( SECONDS - _START )) -ge 30 ] ; then
 				log_error_msgs "postgres failed to start within 30 seconds"
-				ls -al /var/run/postgresql
-				ls -al /run/postgresql
 				debug_out "*** /var/log/postgresql ***"
-				ls -al /var/log/postgresql
 				cat /var/log/postgresql/*.log
 				debug_out "***************************************************"
 				return 1
 			fi
 			sleep 2s
-			#ls -al /run/postgresql || :
-			systemctl status --no-pager postgresql@${CLUSTER} || :
 			debug_out "Still waiting for postgres to start. $(( 30 - ( SECONDS - _START ))) seconds left"
 		done
 		debug_out "postgres started"
