@@ -32,9 +32,15 @@ jobs:
       run:
         shell: bash
     steps:
-        # ACTIONS_PATH, SCRIPT_DIR, NORMALIZED_BRANCH env vars
-      - name: GetActionsRepo
-        uses: asterisk/asterisk-ci-actions/GetActionsRepo@main
+      - name: SetupRunner
+        uses: asterisk/asterisk-ci-actions/SetupRunner@main
+        with:
+          apt_packages: ${{ vars.ASTERISK_RUNNER_APT_PACKAGES }} 
+          apt_timeout: ${{ vars.ASTERISK_RUNNER_APT_TIMEOUT }}
+          apt_retries: ${{ vars.ASTERISK_RUNNER_APT_RETRIES }}
+          apt_http_timeout: ${{ vars.ASTERISK_RUNNER_APT_HTTP_TIMEOUT }}
+          install_sipp: true
+          sipp_version: ${{ inputs.sipp_version || vars.SIPP_VERSION }}
 
       - name: "Setup testsuite"
         run: |
@@ -47,8 +53,6 @@ jobs:
         run: |
           # Run Unit Tests
           cd ${REPO_DIR}
-          echo "Installing libpcap-dev for yappcap"
-          sudo apt-get install -y libpcap-dev
           echo "Setting up virtualenv"
           ./setupVenv.sh
           echo "Running self tests"
