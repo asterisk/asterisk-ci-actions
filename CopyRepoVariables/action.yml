@@ -24,12 +24,10 @@ runs:
         github-token: ${{ inputs.github_token }}
         retries: 5
         script: |
-          let source = await github.paginate('GET /repos/{owner}/{repo}/actions/variables', {
-            owner: 'asterisk',
+          let source = await github.paginate('GET /repos/{repo}/actions/variables', {
             repo: `${process.env.SRC_REPO}`,
           })
-          let existing = await github.paginate('GET /repos/{owner}/{repo}/actions/variables', {
-            owner: 'asterisk',
+          let existing = await github.paginate('GET /repos/{repo}/actions/variables', {
             repo: `${process.env.DST_REPO}`,
           })
           let exists = {};
@@ -39,14 +37,13 @@ runs:
 
           for (const vv of source) {
             if (typeof exists[vv.name] != "undefined") {
-              uri = 'PATCH /repos/{owner}/{repo}/actions/variables/{name}';
+              uri = 'PATCH /repos/{repo}/actions/variables/{name}';
               console.log(`Updating variable ${vv.name}`);
             } else {
-              uri = 'POST /repos/{owner}/{repo}/actions/variables';
+              uri = 'POST /repos/{repo}/actions/variables';
               console.log(`Creating variable ${vv.name}`);
             }
             await github.request(uri, {
-              owner: 'asterisk',
               repo: `${process.env.DST_REPO}`,
               name: vv.name,
               value: vv.value

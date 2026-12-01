@@ -56,11 +56,11 @@ has_actions=false
 if [ ${#SECURITY_FORK_ACTIONS[@]} -gt 0 ] ; then
 	has_actions=true
 fi
-
-REPO_DIR=${GITHUB_WORKSPACE}/$(basename ${DST_REPO})
-echo "Source repository:      asterisk/${SRC_REPO}"
+DST_REPO_NAME="${DST_REPO##*/}"
+REPO_DIR="${GITHUB_WORKSPACE}/${DST_REPO_NAME}"
+echo "Source repository:      ${SRC_REPO}"
 echo "Local repo directory:   ${REPO_DIR}"
-echo "Destination repository: asterisk/${DST_REPO}"
+echo "Destination repository: ${DST_REPO}"
 echo "Enable actions:         ${SECURITY_FORK_ACTIONS[*]:-none}"
 echo "Security fix branches:  ${SECURITY_FIX_BRANCHES[*]:-none}"
 
@@ -71,48 +71,48 @@ cd "${GITHUB_WORKSPACE}"
 # This way when we create the remote repo, master
 # will become the default branch instead of the lowest
 # numbered one.
-echo "Cloning asterisk/${SRC_REPO} to ./${DST_REPO}"
-gh repo clone "asterisk/${SRC_REPO}" "./${DST_REPO}" -- --branch master
+echo "Cloning ${SRC_REPO} to ./${DST_REPO_NAME}"
+gh repo clone "${SRC_REPO}" "./${DST_REPO_NAME}" -- --branch master
 
-git config --global --get safe.directory ${REPO_DIR} &>/dev/null || {
+git config --global --get safe.directory "${REPO_DIR}" &>/dev/null || {
 	debug_out "Setting safe.directory to ${REPO_DIR}"
-	git config --global --add safe.directory ${REPO_DIR}
+	git config --global --add safe.directory "${REPO_DIR}"
 }
 
 # gh repo create tries to set origin in the source
 # directory so we need to rename the current origin
 # to upstream first.
-git -C "${DST_REPO}" remote rename origin upstream
+git -C "${DST_REPO_NAME}" remote rename origin upstream
 # Prevent accidental pushes to the public repo
-git -C "${DST_REPO}" remote set-url --push upstream none
+git -C "${DST_REPO_NAME}" remote set-url --push upstream none
 
 # Create the private repo from the source directory
 # and push the branch up.
-echo "Creating remote repository asterisk/${DST_REPO} from local directory ./${DST_REPO} and pushing master branch"
-gh repo create "asterisk/${DST_REPO}" --source "./${DST_REPO}" --private --disable-issues --disable-wiki --push
+echo "Creating remote repository ${DST_REPO} from local directory ./${DST_REPO_NAME} and pushing master branch"
+gh repo create "${DST_REPO}" --source "./${DST_REPO_NAME}" --private --disable-issues --disable-wiki --push
 
 echo "Sleeping for 10 seconds to allow GitHub to process the new repository"
 sleep 10
 
-echo "Setting repo asterisk/${DST_REPO} parameters"
-gh repo edit "asterisk/${DST_REPO}" --allow-forking=true --enable-auto-merge=false \
+echo "Setting repo ${DST_REPO} parameters"
+gh repo edit "${DST_REPO}" --allow-forking=true --enable-auto-merge=false \
 	--enable-discussions=false --enable-issues=false --enable-merge-commit=false \
 	--enable-wiki=false --enable-projects=false --default-branch=master
 
 # Clone all the labels from the soure repo.
-echo "Copying labels from asterisk/${SRC_REPO} to asterisk/${DST_REPO}"
-gh -R "asterisk/${DST_REPO}" label clone "asterisk/${SRC_REPO}" -f
+echo "Copying labels from ${SRC_REPO} to ${DST_REPO}"
+gh -R "${DST_REPO}" label clone "${SRC_REPO}" --force
 
 echo "Pushing branches..."
-cd "./${DST_REPO}"
+cd "./${DST_REPO_NAME}"
 IFS=,
 for b in "${SECURITY_FIX_BRANCHES[@]}" ; do
 	if [ "$b" == "master" ] ; then
 		continue
 	fi
-	echo "    Pulling $b from asterisk/${SRC_REPO}"
+	echo "    Pulling $b from ${SRC_REPO}"
 	git checkout -b "$b" "upstream/$b"
-	echo "    Pushing $b to asterisk/${DST_REPO}"
+	echo "    Pushing $b to ${DST_REPO}"
 	git push -u origin "$b"
 done
 unset IFS
@@ -122,11 +122,11 @@ if ! ${has_actions} ; then
 	exit 0
 fi
 
-echo "Enabling actions on repo asterisk/${DST_REPO}"
+echo "Enabling actions on repo ${DST_REPO}"
 gh api --method PUT \
 	-H "Accept: application/vnd.github+json" \
 	-H "X-GitHub-Api-Version: 2022-11-28" \
-	"/repos/asterisk/${DST_REPO}/actions/permissions" \
+	"/repos/${DST_REPO}/actions/permissions" \
 	-F "enabled=true" -f "allowed_actions=all"
 
 
@@ -136,12 +136,12 @@ workflow_dance() {
 		echo "Renaming master branch to main and back again to trigger workflow"
 		gh api --method POST -H "Accept: application/vnd.github+json" \
 			-H "X-GitHub-Api-Version: 2022-11-28" \
-			"/repos/asterisk/${DST_REPO}/branches/master/rename" -f "new_name=main" || :
+			"/repos/${DST_REPO}/branches/master/rename" -f "new_name=main" || :
 		sleep 10
 		echo "Renaming main branch back to master again to trigger workflow"
 		gh api --method POST -H "Accept: application/vnd.github+json" \
 			-H "X-GitHub-Api-Version: 2022-11-28" \
-			"/repos/asterisk/${DST_REPO}/branches/main/rename" -f "new_name=master" || :
+			"/repos/${DST_REPO}/branches/main/rename" -f "new_name=master" || :
 	fi
 	
 	# Now that workflows have been enabled, we need yet
@@ -150,16 +150,16 @@ workflow_dance() {
 	high_branch=$(gh api --paginate \
 		-H "Accept: application/vnd.github+json" \
 		-H "X-GitHub-Api-Version: 2022-11-28" \
-		"/repos/asterisk/${DST_REPO}/branches?per_page=100" \
+		"/repos/${DST_REPO}/branches?per_page=100" \
 		--jq '.[] | .name' | grep -E "^[0-9.]+$" | sort -r -V | head -1)
 	
-	gh repo edit "asterisk/${DST_REPO}" --default-branch="${high_branch}"
+	gh repo edit "${DST_REPO}" --default-branch="${high_branch}"
 	sleep 5
-	gh repo edit "asterisk/${DST_REPO}" --default-branch=master
+	gh repo edit "${DST_REPO}" --default-branch=master
 	sleep 5
 
 	declare -i wfcount=0
-	wfcount=$(gh api "/repos/asterisk/${DST_REPO}/actions/workflows" --jq '.total_count')
+	wfcount=$(gh api "/repos/${DST_REPO}/actions/workflows" --jq '.total_count')
 	if [ $wfcount -eq 0 ] ; then
 		echo "Waiting for workflows to become available"
 		declare -i start_sec=0
@@ -167,7 +167,7 @@ workflow_dance() {
 		start_sec=$SECONDS
 		while true ; do
 			sleep 10s
-			wfcount=$(gh api "/repos/asterisk/${DST_REPO}/actions/workflows" --jq '.total_count')
+			wfcount=$(gh api "/repos/${DST_REPO}/actions/workflows" --jq '.total_count')
 			[ $wfcount -gt 0 ] && break
 			elapsed=$(( SECONDS - start_sec ))
 			if [ ${elapsed} -gt 60 ] ; then
@@ -184,14 +184,14 @@ workflow_dance() {
 
 workflow_dance || exit 1
 
-mapfile -t WORKFLOWS < <(gh api "/repos/asterisk/${DST_REPO}/actions/workflows" --jq '.workflows[].name')
+mapfile -t WORKFLOWS < <(gh api "/repos/${DST_REPO}/actions/workflows" --jq '.workflows[].name')
 echo "Disabling all workflows first"
 for wf in "${WORKFLOWS[@]}" ; do
-	gh -R "asterisk/${DST_REPO}" workflow disable "$wf" || :
+	gh -R "${DST_REPO}" workflow disable "$wf" || :
 done	
 
 # Disable the workflows we never want to run in the private repo.
-echo "Enabling security workflows asterisk/${DST_REPO}"
+echo "Enabling security workflows ${DST_REPO}"
 for wf in "${SECURITY_FORK_ACTIONS[@]}" ; do
-	gh -R "asterisk/${DST_REPO}" workflow enable "$wf" || :
+	gh -R "${DST_REPO}" workflow enable "$wf" || :
 done

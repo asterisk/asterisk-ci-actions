@@ -1,14 +1,14 @@
 name: CreatePrivateFork
-run-name: "CreatePrivateFork asterisk/${{ inputs.dst_repo }}"
+run-name: "CreatePrivateFork ${{ inputs.dst_repo }}"
 on:
   workflow_dispatch:
     inputs:
       src_repo:
-        description: 'Source repo in asterisk org:'
+        description: 'Source owner/repo:'
         required: true
         type: string
       dst_repo:
-        description: 'Destination repo in asterisk org:'
+        description: 'Destination owner/repo:'
         required: true
         type: string
 
@@ -27,8 +27,8 @@ jobs:
     
       - name: CreateFork
         run: |
-          fix_branches=$(gh -R asterisk/${SRC_REPO} variable get SECURITY_FIX_BRANCHES 2>/dev/null || : )
-          fork_actions=$(gh -R asterisk/${SRC_REPO} variable get SECURITY_FORK_ACTIONS 2>/dev/null || : )
+          fix_branches=$(gh -R ${SRC_REPO} variable get SECURITY_FIX_BRANCHES 2>/dev/null || : )
+          fork_actions=$(gh -R ${SRC_REPO} variable get SECURITY_FORK_ACTIONS 2>/dev/null || : )
           echo "Security fix branches: ${fix_branches}"
           ${SCRIPT_DIR}/SecurityAdvisoryTools/createPrivateFork.sh \
             --src-repo=${SRC_REPO} \
