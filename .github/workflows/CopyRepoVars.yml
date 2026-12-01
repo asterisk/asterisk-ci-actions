@@ -13,14 +13,31 @@ on:
         Destination asterisk org repo:
         required: true
         type: string
+      overwrite:
+        description: |
+        Overwrite existing variables in dst_repo:
+        default: false
+        type: boolean
+
+env:
+  SRC_REPO:  ${{ inputs.src_repo }}
+  DST_REPO:  ${{ inputs.dst_repo }}
+  OVERWRITE: ${{ inputs.overwrite }}
+  GH_TOKEN:  ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
   CopyRepoVars:
     runs-on: ubuntu-latest
     steps:
-      - name: Copy Repo Variables
-        uses: asterisk/asterisk-ci-actions/CopyRepoVariables@main
-        with:
-          src_repo: ${{ inputs.src_repo }}
-          dst_repo: ${{ inputs.dst_repo }}
-          github_token: ${{ secrets.ASTERISKTEAM_PAT }}
+        # ACTIONS_PATH, SCRIPT_DIR, NORMALIZED_BRANCH env vars
+      - name: GetActionsRepo
+        uses: asterisk/asterisk-ci-actions/GetActionsRepo@main
+
+      - id: copy
+        name: Copy Repo Variables
+        shell: bash
+        run: |
+          ${SCRIPT_DIR}/copyRepoVariables.sh \
+            --src-repo="${SRC_REPO}" \
+            --dst-repo="${DST_REPO}" \
+            --overwrite="${OVERWRITE}"
