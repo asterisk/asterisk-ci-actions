@@ -31,8 +31,8 @@ jobs:
         with:
           token: ${{secrets.ASTERISKTEAM_PAT}}
           debug: 'true'
-          max-age: '5d'
-          accessed: 'true'
+          max-age: '3d'
+          created: 'true'
 #          max-total-size: '5GB'
 #          created: 'true'
 
@@ -72,12 +72,13 @@ jobs:
 # We no longer cache apt packahes so there's no need to run this unless we decide to
 # start caching again
   RefreshPackageCache:
-    if: false
+    if: ${{ vars.ASTERISK_RUNNER_USE_PACKAGE_CACHING == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: SetupRunner
         uses: asterisk/asterisk-ci-actions/SetupRunner@main
         with:
+          use_package_caching: ${{ vars.ASTERISK_RUNNER_USE_PACKAGE_CACHING }}
           apt_packages: ${{ vars.ASTERISK_RUNNER_APT_PACKAGES }}
           apt_timeout: ${{ vars.ASTERISK_RUNNER_APT_TIMEOUT }}
           apt_retries: ${{ vars.ASTERISK_RUNNER_APT_RETRIES }}

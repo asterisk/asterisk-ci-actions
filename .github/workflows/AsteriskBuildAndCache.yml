@@ -91,6 +91,7 @@ jobs:
       - name: SetupRunner
         uses: asterisk/asterisk-ci-actions/SetupRunner@main
         with:
+          use_package_caching: ${{ vars.ASTERISK_RUNNER_USE_PACKAGE_CACHING }}
           apt_packages: ${{ vars.ASTERISK_RUNNER_APT_PACKAGES }}
           apt_timeout: ${{ vars.ASTERISK_RUNNER_APT_TIMEOUT }}
           apt_retries: ${{ vars.ASTERISK_RUNNER_APT_RETRIES }}

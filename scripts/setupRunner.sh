@@ -50,16 +50,6 @@ printvars FOR_RELEASE INSTALL_PACKAGES INSTALL_SIPP \
 debug_out "/etc/os-release: "
 cat /etc/os-release
 
-#declare -a apt_update_options=( "-y"
-#	"-o" "Acquire::Retries=${APT_RETRIES}"
-#	"-o" "Acquire::http::Timeout=${APT_HTTP_TIMEOUT}"
-#	"-o" "Acquire::https::Timeout=${APT_HTTP_TIMEOUT}") 
-#
-#declare -a apt_install_options=( "-y" "--no-install-recommends" "--no-upgrade"
-#	"-o" "Acquire::Retries=${APT_RETRIES}"
-#	"-o" "Acquire::http::Timeout=${APT_HTTP_TIMEOUT}"
-#	"-o" "Acquire::https::Timeout=${APT_HTTP_TIMEOUT}") 
-
 
 #
 # Because of the frequent hangs, use the main ubuntu mirror instead of the azure based one.
@@ -72,14 +62,6 @@ update_source_files() {
 		sed -i 's|azure.archive.ubuntu.com|archive.ubuntu.com|g' "${f}" 
 	done
 }
-debug_out "Fixing apt mirrors"
-update_source_files /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/*
-
-cat > /etc/apt/apt.conf.d/99-ci-timeouts <<EOF
-Acquire::http::Timeout "${APT_HTTP_TIMEOUT}";
-Acquire::https::Timeout "${APT_HTTP_TIMEOUT}";
-Acquire::Retries "${APT_RETRIES}";
-EOF
 
 run_apt_get() {
 	if ${VERBOSE} ; then
@@ -109,6 +91,15 @@ install_packages() {
 # we usually don't need to install them ourselves any more.  This
 # is here "just in case".
 if ${INSTALL_PACKAGES} ; then
+	debug_out "Fixing apt mirrors"
+	update_source_files /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/*
+
+	cat > /etc/apt/apt.conf.d/99-ci-timeouts <<-EOF
+	Acquire::http::Timeout "${APT_HTTP_TIMEOUT}";
+	Acquire::https::Timeout "${APT_HTTP_TIMEOUT}";
+	Acquire::Retries "${APT_RETRIES}";
+	EOF
+
 	install_packages
 fi
 
