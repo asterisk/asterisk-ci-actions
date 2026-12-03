@@ -103,6 +103,9 @@ gh repo edit "${DST_REPO}" --allow-forking=true --enable-auto-merge=false \
 echo "Copying labels from ${SRC_REPO} to ${DST_REPO}"
 gh -R "${DST_REPO}" label clone "${SRC_REPO}" --force
 
+echo "Copying actions variables from ${SRC_REPO} to ${DST_REPO}"
+"${SCRIPT_DIR}/copyRepoVariables.sh" --src-repo="${SRC_REPO}" --dst-repo="${DST_REPO}"
+
 echo "Pushing branches..."
 cd "./${DST_REPO_NAME}"
 IFS=,
@@ -195,3 +198,5 @@ echo "Enabling security workflows ${DST_REPO}"
 for wf in "${SECURITY_FORK_ACTIONS[@]}" ; do
 	gh -R "${DST_REPO}" workflow enable "$wf" || :
 done
+
+

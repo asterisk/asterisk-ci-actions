@@ -11,6 +11,7 @@
 CI_FUNCTIONS_INCLUDED=1
 PROGNAME=$(basename $(readlink -fn $0))
 : ${QUIETER:=false}
+: ${VERBOSE:=false}
 
 if ! ${QUIETER} ; then
 	echo "====== Entering ${PROGNAME} $*" >&2
@@ -43,6 +44,16 @@ for a in "$@" ; do
 done
 
 debug_out() {
+	[ ${#@} -eq 0 ] && return 0
+	_IFS=$"$IFS"
+	IFS=$'\n'
+	echo "${*/#*/${PROGNAME}: &}" >&2
+	unset IFS
+	IFS=$"$_IFS"
+}
+
+verbose_out() {
+	${VERBOSE} || return 0 
 	[ ${#@} -eq 0 ] && return 0
 	_IFS=$"$IFS"
 	IFS=$'\n'
