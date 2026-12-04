@@ -12,7 +12,7 @@ done
 
 set -e -E -o pipefail
 
-#gh api --slurp --paginate "/repos/${SRC_REPO}/actions/variables" | jq '.' >/tmp/srcin.json
+gh api --slurp --paginate "/repos/${SRC_REPO}/actions/variables" | jq '.' >/tmp/srcin.json
 jq 'map(.variables[]) | sort_by(.name)' /tmp/srcin.json > /tmp/srcvars.json
 count=$(jq 'length' /tmp/srcvars.json)
 debug_out "${count} variables read from ${SRC_REPO}"
