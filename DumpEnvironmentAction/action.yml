@@ -44,6 +44,10 @@ runs:
         fi
         mkdir ${DUMP_OUTPUT_DIR}
         set +e +v +x
+        echo "::group::/var/"
+        ls -al /var
+        echo "::endgroup::"
+        
         echo "::group::cloud-init"
         cloud-init --version &>${DUMP_OUTPUT_DIR}/cloud-init-version.txt || :
         cloud-init status --long &>${DUMP_OUTPUT_DIR}/cloud-init-status.txt || :
