@@ -49,11 +49,14 @@ runs:
         sudo sed -i 's#mirror+file:/etc/apt/apt-mirrors.txt#http://archive.ubuntu.com/ubuntu/#' /etc/apt/sources.list.d/ubuntu.sources
         # When using cache-apt-pkgs-action we need to remove py3compile or certain python
         # packages will fail to restore from the cache. 
-        ${USE_PACKAGE_CACHING} && [ -f /usr/bin/py3compile ] && sudo rm /usr/bin/py3compile || :
+        if ${USE_PACKAGE_CACHING} ; then
+          [ -f /usr/bin/py3compile ] && sudo rm /usr/bin/py3compile || :
+          [ -f /usr/bin/pypy3compile ] && sudo rm /usr/bin/pypy3compile || :
+        fi
 
     - name: PackageInstallOrRestore
       if: ${{ inputs.use_package_caching }}
-      uses: awalsh128/cache-apt-pkgs-action@v2.0.2-rc.1
+      uses: awalsh128/cache-apt-pkgs-action@v2.0.3
       with:
         packages: >-
           ${{ inputs.apt_packages }}
