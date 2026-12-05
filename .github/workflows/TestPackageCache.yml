@@ -18,32 +18,38 @@ jobs:
       - name: DumpEnvironment
         uses: asterisk/asterisk-ci-actions/DumpEnvironmentAction@main
 
-      - uses: actions/checkout@v7
+      - name: Checkout asterisk/cache-apt-pkgs-action
+        if: false
+        uses: actions/checkout@v7
         with:
           repository: asterisk/cache-apt-pkgs-action
           ref: staging-2 # or refs/pull/<n>/head with repository: awalsh128/cache-apt-pkgs-action
           path: capa
 
-      - uses: actions/setup-node@v7
+      - name: Setup Node
+        if: false
+        uses: actions/setup-node@v7
         with:
           node-version-file: capa/.node_ver
 
-      - run: npm ci && npm run build
+      - name: Build action
+        if: false
+        run: npm ci && npm run build
         working-directory: capa
 
       - name: PreSetup
         run: |
           echo "ImageOS=${ImageOS}" >> "$GITHUB_ENV"
           echo "ImageVersion=${ImageVersion}" >> "$GITHUB_ENV"
-          echo "::group::/var/lib/apt/lists"
-          ls -al /var/lib/apt/lists
+          [ -f /usr/bin/py3compile ] && sudo rm /usr/bin/py3compile || :
+          [ -f /usr/bin/pypy3compile ] && sudo rm /usr/bin/pypy3compile || :
 
       - name: PackageInstall
         id: package_install
-        uses: awalsh128/cache-apt-pkgs-action@v2.0.2-rc.1
+        #uses: ./capa
+        uses: awalsh128/cache-apt-pkgs-action@v2.0.3
         with:
-          packages: >-
-            libunbound-dev liburiparser-dev libvorbis-dev libxslt1-dev
+          packages: ${{ vars.ASTERISK_RUNNER_APT_PACKAGES }}
           execute_install_scripts: true
           version: 1.0-${{ env.ImageOS }}-${{ env.ImageVersion }}
 #          debug: true
