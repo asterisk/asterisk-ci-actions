@@ -24,6 +24,14 @@ jobs:
       cancel-in-progress: true
     uses: ./.github/workflows/AsteriskPRCPCheck.yml
 
+  CPCheckConflicts:
+    name: "CPCheckConflicts"
+    if: ${{ github.event.label.name == vars.CHERRY_PICK_CHECK_CONFLICTS_LABEL }}
+    concurrency:
+      group: cpcheck-${{ github.triggering_actor }}-${{ github.head_ref }}
+      cancel-in-progress: true
+    uses: ./.github/workflows/AsteriskPRCPCheckConflicts.yml
+
   Merge:
     name: "Merge"
     if: contains(fromJSON(vars.MERGE_APPROVED_LABELS), github.event.label.name)

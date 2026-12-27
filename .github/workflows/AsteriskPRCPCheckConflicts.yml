@@ -1,0 +1,152 @@
+name: PRCPCheckConflicts
+on:
+  workflow_call:
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+  issues: read
+  pull-requests: write
+  repository-projects: read
+  statuses: read
+
+env:
+  REPO:            ${{ github.repository }}
+  REPO_DIR:        ${{ github.workspace }}/${{ github.event.repository.name }}
+  REPO_ORG:        ${{ github.event.repository.owner.login }}
+  PR_NUMBER:       ${{ github.event.number }}
+  BASE_BRANCH:     ${{ github.event.pull_request.base.ref }}
+  WORKFLOW_NAME:   ${{ github.workflow }}
+  WORKFLOW_RUN_ID: ${{ github.run_id }}
+  GH_TOKEN:        ${{ secrets.GITHUB_TOKEN }}
+  LOG_DIR:         ${{ github.workspace }}/logs
+  LOG_FILE:        ${{ github.workspace }}/logs/job_summary.txt
+  TESTING_IN_PROGRESS: ${{ vars.CHERRY_PICK_CONFLICT_CHECK_IN_PROGRESS_LABEL }}
+  TESTS_PASSED:        ${{ vars.CHERRY_PICK_NO_CONFLICTS_LABEL }}
+  TESTS_FAILED:        ${{ vars.CHERRY_PICK_CONFLICTS_LABEL }}
+  CHERRY_PICK_TEST_LABEL:   ${{ vars.CHERRY_PICK_CHECK_CONFLICTS_LABEL }}
+  CHERRY_PICK_REGEX:        ${{ vars.CHERRY_PICK_REGEX }}
+  ASSOCIATED_TEST_PR_REGEX: ${{ vars.ASSOCIATED_TEST_PR_REGEX }}
+  TEST_TYPE:                cpcheckconflicts
+
+jobs:
+  ConflictCheck:
+    name: ConflictCheck
+    runs-on: ubuntu-latest
+    outputs:
+      branches:           ${{ steps.setup.outputs.BRANCHES }}
+      branch_count:       ${{ steps.setup.outputs.BRANCH_COUNT }}
+      testsuite_test_pr:  ${{ steps.setup.outputs.ASSOCIATED_TEST_PR }}
+      test_type:          ${{ steps.setup.outputs.TEST_TYPE }}
+    steps:
+        # ACTIONS_PATH, SCRIPT_DIR, NORMALIZED_BRANCH env vars
+      - name: GetActionsRepo
+        uses: asterisk/asterisk-ci-actions/GetActionsRepo@main
+
+      - id: setup
+        name: Setup
+        run: |
+          # Setup
+          echo "TEST_TYPE=${TEST_TYPE}" >> "${GITHUB_OUTPUT}"
+
+          gh pr edit --repo ${REPO} \
+            --remove-label ${CHERRY_PICK_TEST_LABEL} \
+            --remove-label ${TESTS_PASSED} \
+            --remove-label ${TESTS_FAILED} \
+            --remove-label ${TESTING_IN_PROGRESS} \
+            ${PR_NUMBER} || :
+
+          # The script will populate BRANCHES and BRANCH_COUNT in
+          # both GITHUB_ENV and GITHUB_OUTPUT for future use but
+          # we need them here as well so we need to capture and
+          # parse the output.
+          result=$(${SCRIPT_DIR}/getCherryPickBranchesFromPR.sh \
+            --repo=${REPO} \
+            --pr-number=${PR_NUMBER} \
+            --cherry-pick-regex="${CHERRY_PICK_REGEX}")
+          echo "Result: ${result}"
+          BRANCH_COUNT=$(jq -c '.branch_count' <<<$result)
+          BRANCHES=$(jq -c '.branches' <<<$result)
+          FORCED_NONE=$(jq -c '.forced_none' <<<$result)
+          echo "BRANCHES: $BRANCHES"
+
+          if [ ${BRANCH_COUNT} -eq 0 ] ; then
+            echo "No cherry-pick branches"
+            exit 0
+          fi
+          echo "BRANCH_COUNT: $BRANCH_COUNT"
+
+          gh pr edit --repo ${REPO} \
+            --add-label ${TESTING_IN_PROGRESS} \
+            ${PR_NUMBER} || :
+
+      - name: CheckConflicts
+        if: success() && steps.setup.outputs.branch_count > 0
+        id: check-conflicts
+        env:
+          BRANCHES: ${{ steps.setup.outputs.branches }}
+        run: |
+          echo "BRANCHES: $BRANCHES"
+          ${SCRIPT_DIR}/cherryPick.sh \
+            --repo=${REPO} \
+            --repo-dir=${REPO_DIR} \
+            --pr-number=${PR_NUMBER} \
+            --output-dir=${LOG_DIR} \
+            --branches="${BRANCHES}"
+
+      - name: Save Output
+        id: save-output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ConflictCheck
+          if-no-files-found: ignore
+          path: ${{ env.LOG_DIR }}
+
+      - name: PostCheck
+        if: always()
+        shell: bash
+        env:
+          SETUP_RESULT: ${{ steps.setup.outcome }}
+          CHECK_RESULT: ${{ steps.check-conflicts.outcome }}
+          BRANCHES: ${{ steps.setup.outputs.branches }}
+        run: |
+          label=""
+          branches=$(jq -r '.[]' <<<$BRANCHES)
+          echo "Branches: ${branches}"
+          echo "Check status: ${CHECK_RESULT}"
+          case "${CHECK_RESULT}" in
+            success)
+              label=$TESTS_PASSED
+              ;;
+            failure)
+              label=$TESTS_FAILED
+              ;;
+            cancelled)
+              label=""
+              ;;
+            skipped)
+              CHECK_RESULT=failure
+              label=$TESTS_FAILED
+              ;;
+            *)
+              ;;
+          esac
+
+          echo "RESULT: '${CHECK_RESULT}'  Setting label: '$label'"
+          gh pr edit --repo ${REPO} \
+            --remove-label ${TESTING_IN_PROGRESS} \
+            ${label:+--add-label $label} \
+              $PR_NUMBER || :
+
+          if [ "${CHECK_RESULT}" == "failure" ] ; then
+            echo "CheckConflicts failed:" > "${LOG_DIR}/summary.txt"
+            cat "${LOG_DIR}/job_summary.txt" >> "${LOG_DIR}/summary.txt"
+          else
+            echo "CheckConflicts completed without errors" > "${LOG_DIR}/summary.txt"
+          fi
+
+          gh --repo ${REPO} pr comment ${PR_NUMBER} --body-file "${LOG_DIR}/summary.txt"
+
+          exit 0

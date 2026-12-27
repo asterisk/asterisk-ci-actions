@@ -180,6 +180,39 @@ log_error_msgs() {
 	IFS=$"$_IFS"
 }
 
+log_error_msgs_from_array() {
+	[ ${#@} -eq 0 ] && return 0
+	local prefix="${PROGNAME}: "
+	if [[ "${1}" =~ ^--prefix=(.*)$ ]] ; then
+		if [ -n "${BASH_REMATCH[1]}" ] ; then
+			prefix="${BASH_REMATCH[1]}: "
+		else
+			prefix=""
+		fi
+		shift
+	fi
+	[ ${#@} -eq 0 ] && return 0
+	declare -n _array="${1}"
+	if [ "${_array@a}" != "a" ] ; then
+		echo "${1} must be an array" >&2
+		return 1
+	fi
+	declare -a _apfx=( "${_array[@]/#/${prefix}}" )
+	declare -a _apct=( "${_apfx[@]//'%'/'%25'}" )
+	declare -a _anl=( "${_apct[@]/%/'%0A'}" )
+	local IFS=''
+	printf -v msg "%s" "::error::${_anl[*]}"
+	echo "${msg}" >&2
+	if [ -n "${LOG_FILE}" ] ; then
+		rp=$(realpath -m "${LOG_FILE}")
+		logdir=$(dirname "${rp}")
+		[ ! -d "${logdir}" ] && mkdir -p "${logdir}"
+		local IFS=$'\n'
+		echo "${_apfx[*]}" >> "${LOG_FILE}"
+	fi
+	return 0
+}
+
 log_failed_tests() {
 	[ ${#@} -eq 0 ] && return 0
 	_IFS=$"$IFS"
